@@ -1,0 +1,28 @@
+{
+  "name": "teams-multi",
+  "productName": "Teams Multi",
+  "version": "1.0.0",
+  "description": "Multi-account wrapper around Microsoft Teams web, one isolated session per account",
+  "main": "src/main.js",
+  "private": true,
+  "desktopName": "teams-multi.desktop",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^45.6.1"
+  },
+  "license": "MIT",
+  "author": "f16hari",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/f16hari/teams-multi.git"
+  },
+  "keywords": [
+    "microsoft-teams",
+    "teams",
+    "multi-account",
+    "electron",
+    "linux"
+  ]
+}

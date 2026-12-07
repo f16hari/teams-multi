@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<style>
+  :root {
+    --rail: #15151c; --rail-edge: rgba(255,255,255,.06);
+    --fg: #f2f2f7; --muted: #9c9cb0; --hover: rgba(255,255,255,.07);
+    --card: #22222c; --card-edge: rgba(255,255,255,.08); --input: #191920;
+    --accent: #7c83fd; --accent-2: #5b4fd8; --danger: #ef4444;
+    --shadow: 0 24px 64px rgba(0,0,0,.55), 0 2px 8px rgba(0,0,0,.3);
+    --indicator: #ffffff;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --rail: #ececf3; --rail-edge: rgba(0,0,0,.07);
+      --fg: #17171f; --muted: #6b6b80; --hover: rgba(0,0,0,.06);
+      --card: #ffffff; --card-edge: rgba(0,0,0,.08); --input: #f4f4f8;
+      --shadow: 0 24px 64px rgba(20,20,60,.25), 0 2px 8px rgba(20,20,60,.12);
+      --indicator: #4c3ac4;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: transparent; color: var(--fg); overflow: hidden;
+    font: 13px/1.4 "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Ubuntu, sans-serif;
+    -webkit-font-smoothing: antialiased; user-select: none; }
+
+  /* ---------- rail ---------- */
+  #rail { position: fixed; inset: 0 auto 0 0; width: 68px; background: var(--rail);
+    border-right: 1px solid var(--rail-edge); display: flex; flex-direction: column; align-items: center; padding: 12px 0 14px; }
+  .brand { width: 34px; height: 34px; border-radius: 10px; display: block; margin-bottom: 12px;
+    filter: drop-shadow(0 3px 8px rgba(76,58,196,.45)); }
+  .sep { width: 28px; height: 2px; border-radius: 1px; background: var(--rail-edge); margin: 0 0 12px; flex: none; }
+  #list { flex: 1; width: 100%; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column;
+    align-items: center; gap: 12px; padding: 4px 0 10px; scrollbar-width: none; }
+  #list::-webkit-scrollbar { display: none; }
+
+  .slot { position: relative; width: 100%; display: flex; justify-content: center; flex: none; }
+  .pill { position: absolute; left: 0; top: 50%; width: 4px; height: 0; border-radius: 0 4px 4px 0;
+    background: var(--indicator); transform: translateY(-50%); transition: height .22s cubic-bezier(.3,.7,.4,1.4); }
+  .slot:hover .pill { height: 14px; }
+  .slot.active .pill { height: 30px; }
+  .slot.unread:not(.active) .pill { height: 8px; }
+
+  .acc { position: relative; width: 44px; height: 44px; border-radius: 22px; cursor: pointer;
+    display: grid; place-items: center; color: #fff; font-weight: 650; font-size: 15px; letter-spacing: .3px;
+    text-shadow: 0 1px 2px rgba(0,0,0,.25);
+    transition: border-radius .22s ease, transform .12s ease, filter .2s ease, box-shadow .2s ease;
+    filter: saturate(.75) brightness(.92); }
+  .slot:hover .acc { border-radius: 15px; filter: none; }
+  .slot.active .acc { border-radius: 15px; filter: none; box-shadow: 0 6px 16px -4px var(--glow); }
+  .acc:active { transform: scale(.94); }
+  .acc::after { content: ""; position: absolute; inset: 0; border-radius: inherit;
+    background: linear-gradient(160deg, rgba(255,255,255,.28), rgba(255,255,255,0) 55%); pointer-events: none; }
+
+  .badge { position: absolute; right: -7px; top: -6px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px;
+    background: var(--danger); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center;
+    border: 3px solid var(--rail); box-sizing: content-box; line-height: 1; animation: pop .28s cubic-bezier(.3,.7,.4,1.6); }
+  @keyframes pop { from { transform: scale(.3); } to { transform: scale(1); } }
+
+  .loading { position: absolute; right: -3px; bottom: -3px; width: 14px; height: 14px; border-radius: 50%;
+    border: 3px solid var(--rail); background: var(--rail); }
+  .loading::before { content: ""; position: absolute; inset: 0; border-radius: 50%;
+    border: 2px solid var(--muted); border-top-color: transparent; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .slot.dragging { opacity: .35; }
+  .slot.drop-before::before, .slot.drop-after::after { content: ""; position: absolute; left: 14px; right: 14px; height: 3px;
+    border-radius: 2px; background: var(--accent); }
+  .slot.drop-before::before { top: -8px; } .slot.drop-after::after { bottom: -8px; }
+
+  .rail-btn { width: 44px; height: 44px; border-radius: 22px; border: 0; background: var(--hover); color: var(--muted);
+    display: grid; place-items: center; cursor: pointer; transition: all .2s ease; flex: none; }
+  .rail-btn:hover { border-radius: 15px; background: var(--accent); color: #fff; }
+  .rail-btn svg { width: 20px; height: 20px; }
+
+  /* ---------- tooltip ---------- */
+  #tip { position: fixed; left: 78px; background: var(--card); border: 1px solid var(--card-edge); color: var(--fg);
+    padding: 8px 12px; border-radius: 10px; box-shadow: var(--shadow); pointer-events: none; white-space: nowrap;
+    opacity: 0; transform: translateX(-4px); transition: opacity .12s, transform .12s; }
+  #tip.show { opacity: 1; transform: none; }
+  #tip::before { content: ""; position: absolute; left: -6px; top: 50%; width: 10px; height: 10px; background: var(--card);
+    border-left: 1px solid var(--card-edge); border-bottom: 1px solid var(--card-edge); transform: translateY(-50%) rotate(45deg); }
+  #tip b { font-weight: 650; font-size: 13.5px; display: block; }
+  #tip span { color: var(--muted); font-size: 11.5px; }
+  kbd { font: 600 10.5px/1 inherit; padding: 2px 5px; border-radius: 4px; background: var(--hover); border: 1px solid var(--card-edge); }
+
+  /* ---------- modal ---------- */
+  #overlay { position: fixed; inset: 0; background: rgba(8,8,16,.55); display: grid; place-items: center;
+    opacity: 0; pointer-events: none; transition: opacity .18s ease; }
+  #overlay.show { opacity: 1; pointer-events: auto; }
+  .dlg { width: 400px; background: var(--card); border: 1px solid var(--card-edge); border-radius: 18px; box-shadow: var(--shadow);
+    padding: 26px 26px 20px; transform: translateY(10px) scale(.97); transition: transform .22s cubic-bezier(.3,.7,.4,1.2); }
+  #overlay.show .dlg { transform: none; }
+  .head { display: flex; align-items: center; gap: 16px; margin-bottom: 22px; }
+  .preview { width: 60px; height: 60px; border-radius: 19px; display: grid; place-items: center; color: #fff; font-size: 22px;
+    font-weight: 650; flex: none; position: relative; transition: background .2s; box-shadow: 0 10px 24px -8px var(--glow); }
+  .preview::after { content: ""; position: absolute; inset: 0; border-radius: inherit;
+    background: linear-gradient(160deg, rgba(255,255,255,.3), rgba(255,255,255,0) 55%); }
+  .head h2 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.2px; }
+  .head p { margin: 3px 0 0; color: var(--muted); font-size: 12.5px; }
+  .field { margin-bottom: 18px; }
+  .field > label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 8px; letter-spacing: .2px; }
+  input[type=text] { width: 100%; height: 42px; padding: 0 14px; border-radius: 10px; border: 1.5px solid var(--card-edge);
+    background: var(--input); color: var(--fg); font: inherit; font-size: 14px; outline: none; transition: border-color .15s, box-shadow .15s; }
+  input[type=text]:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(124,131,253,.18); }
+  .swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 10px; }
+  .sw { aspect-ratio: 1; border-radius: 50%; cursor: pointer; position: relative; transition: transform .12s; border: 0; padding: 0; }
+  .sw:hover { transform: scale(1.1); }
+  .sw.sel { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--fg); }
+  .sw.sel::after { content: ""; position: absolute; left: 50%; top: 46%; width: 6px; height: 11px; border: solid #fff;
+    border-width: 0 2.5px 2.5px 0; transform: translate(-50%,-50%) rotate(45deg); }
+  .foot { display: flex; align-items: center; gap: 10px; margin-top: 24px; }
+  .foot .grow { flex: 1; }
+  .btn { height: 38px; padding: 0 18px; border-radius: 10px; border: 0; font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; transition: filter .15s, background .15s; }
+  .btn.ghost { background: var(--hover); color: var(--fg); }
+  .btn.ghost:hover { filter: brightness(1.2); }
+  .btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; box-shadow: 0 6px 16px -6px rgba(91,79,216,.8); }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.danger { background: none; color: var(--danger); padding: 0 6px; }
+  .btn.danger:hover { text-decoration: underline; }
+  .note { display: flex; gap: 10px; padding: 11px 12px; border-radius: 10px; background: var(--hover); color: var(--muted); font-size: 12px; line-height: 1.5; }
+  .note svg { flex: none; width: 16px; height: 16px; margin-top: 1px; color: var(--accent); }
+</style>
+</head>
+<body>
+  <nav id="rail">
+    <img class="brand" src="../assets/icon-128.png" alt="">
+    <div class="sep"></div>
+    <div id="list"></div>
+    <button class="rail-btn" id="add" aria-label="Add account">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+  </nav>
+  <div id="tip"></div>
+
+  <div id="overlay">
+    <form class="dlg" id="form" autocomplete="off">
+      <div class="head">
+        <div class="preview" id="preview"></div>
+        <div><h2 id="dlgTitle">Add account</h2><p id="dlgSub">Each account gets its own isolated session</p></div>
+      </div>
+      <div class="field">
+        <label for="name">Display name</label>
+        <input type="text" id="name" maxlength="40" placeholder="e.g. Work, Client A, Personal">
+      </div>
+      <div class="field">
+        <label>Colour</label>
+        <div class="swatches" id="swatches"></div>
+      </div>
+      <div class="note" id="note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg>
+        <div>After saving, sign in with the account you want in the new tab. If Microsoft asks for a passkey, choose <b>Other ways to sign in</b>.</div>
+      </div>
+      <div class="foot">
+        <button type="button" class="btn danger" id="remove">Remove account</button>
+        <div class="grow"></div>
+        <button type="button" class="btn ghost" id="cancel">Cancel</button>
+        <button type="submit" class="btn primary" id="save">Add account</button>
+      </div>
+    </form>
+  </div>
+
+<script>
+  let S = { accounts: [], active: null, unread: {}, loading: {}, colors: [] };
+  let editing = null, color = null, dragId = null;
+  const $ = (id) => document.getElementById(id);
+
+  function initials(n) {
+    const w = (n || '').trim().split(/\s+/).filter(Boolean);
+    if (!w.length) return '?';
+    if (w.length === 1) return w[0].slice(0, 2).replace(/^./, (c) => c.toUpperCase());
+    return (w[0][0] + w[1][0]).toUpperCase();
+  }
+  function shade(hex, amt) {
+    const n = parseInt(hex.slice(1), 16);
+    const f = (v) => Math.max(0, Math.min(255, Math.round(v + amt * 255)));
+    return '#' + [f(n >> 16), f((n >> 8) & 255), f(n & 255)].map((v) => v.toString(16).padStart(2, '0')).join('');
+  }
+  const paint = (el, c) => { el.style.background = `linear-gradient(145deg, ${shade(c, .1)}, ${shade(c, -.12)})`; el.style.setProperty('--glow', c + 'aa'); };
+
+  function render() {
+    const list = $('list');
+    list.textContent = '';
+    S.accounts.forEach((a, i) => {
+      const slot = document.createElement('div');
+      const n = S.unread[a.id] || 0;
+      slot.className = 'slot' + (a.id === S.active ? ' active' : '') + (n ? ' unread' : '');
+      slot.draggable = true;
+      slot.dataset.id = a.id;
+      slot.innerHTML = '<div class="pill"></div>';
+      const el = document.createElement('div');
+      el.className = 'acc';
+      paint(el, a.color);
+      el.textContent = initials(a.name);
+      if (n) { const b = document.createElement('span'); b.className = 'badge'; b.textContent = n > 99 ? '99+' : n; el.appendChild(b); }
+      else if (S.loading[a.id]) { const l = document.createElement('span'); l.className = 'loading'; el.appendChild(l); }
+      slot.appendChild(el);
+
+      el.onclick = () => window.tm.select(a.id);
+      el.oncontextmenu = (e) => { e.preventDefault(); hideTip(); window.tm.context(a.id); };
+      el.onmouseenter = () => showTip(el, a, i, n);
+      el.onmouseleave = hideTip;
+
+      slot.ondragstart = (e) => { dragId = a.id; hideTip(); slot.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; };
+      slot.ondragend = () => { dragId = null; render(); };
+      slot.ondragover = (e) => {
+        if (!dragId || dragId === a.id) return;
+        e.preventDefault();
+        const r = slot.getBoundingClientRect(), before = e.clientY < r.top + r.height / 2;
+        slot.classList.toggle('drop-before', before); slot.classList.toggle('drop-after', !before);
+      };
+      slot.ondragleave = () => slot.classList.remove('drop-before', 'drop-after');
+      slot.ondrop = (e) => {
+        e.preventDefault();
+        const before = slot.classList.contains('drop-before');
+        const ids = S.accounts.map((x) => x.id).filter((x) => x !== dragId);
+        let idx = ids.indexOf(a.id) + (before ? 0 : 1);
+        ids.splice(idx, 0, dragId);
+        window.tm.reorder(ids);
+      };
+      list.appendChild(slot);
+    });
+  }
+
+  function showTip(el, a, i, n) {
+    const t = $('tip');
+    const bits = [];
+    if (i < 9) bits.push(`<kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>${i + 1}</kbd>`);
+    if (n) bits.push(`${n} unread`);
+    else if (S.loading[a.id]) bits.push('Loading…');
+    t.innerHTML = '';
+    const b = document.createElement('b'); b.textContent = a.name; t.appendChild(b);
+    if (bits.length) { const s = document.createElement('span'); s.innerHTML = bits.join('&nbsp;&nbsp;·&nbsp;&nbsp;'); t.appendChild(s); }
+    window.tm.overlay(true, false); // widen view so the tooltip can float over Teams
+    requestAnimationFrame(() => {
+      const r = el.getBoundingClientRect();
+      t.style.top = (r.top + r.height / 2 - t.offsetHeight / 2) + 'px';
+      t.classList.add('show');
+    });
+  }
+  function hideTip() {
+    $('tip').classList.remove('show');
+    if (!$('overlay').classList.contains('show')) window.tm.overlay(false, false);
+  }
+
+  function updatePreview() { paint($('preview'), color); $('preview').textContent = initials($('name').value || (editing ? editing.name : 'New')); }
+
+  function openEditor(a) {
+    editing = a; hideTip();
+    $('dlgTitle').textContent = a ? 'Edit account' : 'Add account';
+    $('dlgSub').textContent = a ? 'Change how this account appears in the sidebar' : 'Each account gets its own isolated session';
+    $('save').textContent = a ? 'Save changes' : 'Add account';
+    $('note').style.display = a ? 'none' : 'flex';
+    $('remove').style.display = a && S.accounts.length > 1 ? 'inline-block' : 'none';
+    $('name').value = a ? a.name : '';
+    const used = new Set(S.accounts.map((x) => x.color));
+    color = a ? a.color : (S.colors.find((c) => !used.has(c)) || S.colors[0]);
+    const sw = $('swatches'); sw.textContent = '';
+    S.colors.forEach((c) => {
+      const d = document.createElement('button');
+      d.type = 'button';
+      d.className = 'sw' + (c === color ? ' sel' : '');
+      d.style.background = c;
+      d.onclick = () => { color = c; [...sw.children].forEach((x) => x.classList.toggle('sel', x === d)); updatePreview(); };
+      sw.appendChild(d);
+    });
+    updatePreview();
+    window.tm.overlay(true, true);
+    $('overlay').classList.add('show');
+    setTimeout(() => { $('name').focus(); $('name').select(); }, 60);
+  }
+  function closeEditor() {
+    $('overlay').classList.remove('show');
+    setTimeout(() => window.tm.overlay(false), 180);
+  }
+
+  $('name').oninput = updatePreview;
+  $('form').onsubmit = (e) => {
+    e.preventDefault();
+    const name = $('name').value;
+    if (editing) window.tm.edit(editing.id, name, color); else window.tm.add(name, color);
+    closeEditor();
+  };
+  $('remove').onclick = () => { const id = editing.id; closeEditor(); setTimeout(() => window.tm.remove(id), 200); };
+  $('cancel').onclick = closeEditor;
+  $('overlay').onmousedown = (e) => { if (e.target.id === 'overlay') closeEditor(); };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('overlay').classList.contains('show')) closeEditor(); });
+  $('add').onclick = () => openEditor(null);
+  $('add').onmouseenter = () => showTip($('add'), { name: 'Add account' }, 99, 0);
+  $('add').onmouseleave = hideTip;
+
+  window.tm.onState((s) => { S = { ...S, ...s }; if (!dragId) render(); });
+  window.tm.onOpenEditor(openEditor);
+  window.tm.getState().then((s) => { S = { ...S, ...s }; render(); });
+</script>
+</body>
+</html>
